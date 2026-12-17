@@ -266,12 +266,13 @@ def run() -> None:
               "Venda nova já apresenta simulação fiscal")
         homologation = client.json("GET", "fiscal_homologation", {"sale_id": sale_id})
         check(homologation["ready"] is False and homologation["environment"] == "homologation"
-              and any(issue["code"] == "signing_transport_pending" for issue in homologation["issues"]),
-              "Preparação da homologação deve bloquear o envio real")
+              and any(issue["code"] == "transmission_disabled" for issue in homologation["issues"]),
+              "Homologação deve bloquear a transmissão sem habilitação no servidor")
         check("password" not in json.dumps(homologation).lower()
               and "private_key" not in json.dumps(homologation).lower(),
               "A conferência da homologação expôs informação privada")
-        client.rejected("POST", "fiscal_homologation", payload={"sale_id": sale_id})
+        client.rejected_code("POST", "fiscal_homologation", "nfe_homologation_not_ready",
+                             payload={"sale_id": sale_id, "action": "authorize"}, expected_status=422)
         incomplete = client.json("GET", "fiscal_check", {"sale_id": sale_id})
         check(incomplete["ready"] is False and isinstance(incomplete["issues"], list)
               and len(incomplete["issues"]) > 0,

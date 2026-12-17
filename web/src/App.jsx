@@ -1,9 +1,10 @@
 import { lazy } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useSession } from './lib/session.jsx';
 import { Button, Loading } from './components/ui.jsx';
 import Layout from './components/Layout.jsx';
 import Login from './pages/Login.jsx';
+import { ForgotPassword, ResetPassword } from './pages/PasswordRecovery.jsx';
 import SelectCompany from './pages/SelectCompany.jsx';
 
 // Cada tela é carregada sob demanda para manter a abertura do sistema rápida.
@@ -34,6 +35,7 @@ const CampaignDetail = lazy(() => import('./pages/crm/CampaignDetail.jsx'));
 const Automations = lazy(() => import('./pages/crm/Automations.jsx'));
 const Reports = lazy(() => import('./pages/reports/Reports.jsx'));
 const Imports = lazy(() => import('./pages/Imports.jsx'));
+const Exports = lazy(() => import('./pages/Exports.jsx'));
 const Settings = lazy(() => import('./pages/settings/Settings.jsx'));
 const Audit = lazy(() => import('./pages/Audit.jsx'));
 const Profile = lazy(() => import('./pages/Profile.jsx'));
@@ -47,6 +49,9 @@ const AdminAudit = lazy(() => import('./pages/admin/AdminAudit.jsx'));
 
 export default function App() {
   const { session, loading, company, isSuperadmin, screenLimitError, refresh } = useSession();
+  const { pathname } = useLocation();
+  if (pathname === '/esqueci-senha') return <ForgotPassword />;
+  if (pathname === '/redefinir-senha') return <ResetPassword />;
   if (loading) return <Loading />;
   if (screenLimitError) return (
     <div className="screen-limit-page">
@@ -95,6 +100,7 @@ export default function App() {
       <Route path="automacoes" element={<Automations />} />
       <Route path="relatorios" element={<Reports />} />
       <Route path="importacao" element={<Imports />} />
+      <Route path="exportacao" element={<Exports />} />
       <Route path="configuracoes" element={<Settings />} />
       <Route path="configuracoes/:tab" element={<Settings />} />
       <Route path="auditoria" element={<Audit />} />

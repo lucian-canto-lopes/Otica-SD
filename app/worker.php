@@ -18,9 +18,18 @@ $lastHeavyRun = 0;
 do {
     $startedAt = time();
     try {
+        $recoveryEmails = processPasswordResetEmails();
+        if ($recoveryEmails) {
+            error_log('[worker] e-mails de recuperação enviados: ' . $recoveryEmails);
+        }
+    } catch (Throwable $exception) {
+        error_log('[worker] Falha ao processar a recuperação de senha.');
+    }
+    try {
         $sent = processAutoCampaigns();
         $delivered = processWebhookDeliveries();
         if ($once || $startedAt - $lastHeavyRun >= 600) {
+            cleanupPasswordRecovery();
             $executed = runScheduledAutomations();
             generateTasks();
             $lastHeavyRun = $startedAt;

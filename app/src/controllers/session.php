@@ -54,8 +54,9 @@ function handleProfile(string $method, array $input): never
     ];
     $newPassword = (string) ($input['new_password'] ?? '');
     if ($newPassword !== '') {
-        $current = fetchValue('SELECT password_hash FROM users WHERE id = ?', [$userId]);
-        if (!password_verify((string) ($input['current_password'] ?? ''), (string) $current)) {
+        $current = fetchOne('SELECT password_hash, auth_version FROM users WHERE id = ?', [$userId]);
+        checkSessionAuthVersion((int) $current['auth_version']);
+        if (!password_verify((string) ($input['current_password'] ?? ''), (string) $current['password_hash'])) {
             sendError('Senha atual incorreta.');
         }
         if (strlen($newPassword) < 8) {
@@ -64,7 +65,18 @@ function handleProfile(string $method, array $input): never
         $values['password_hash'] = password_hash($newPassword, PASSWORD_DEFAULT);
     }
     $assignments = implode(', ', array_map(static fn($c) => "{$c} = ?", array_keys($values)));
-    executeQuery("UPDATE users SET {$assignments} WHERE id = ?", [...array_values($values), $userId]);
+    if ($newPassword !== '') {
+        // Uma troca já iniciada não pode sobrescrever uma senha redefinida por outro processo.
+        $updated = executeQuery(
+            "UPDATE users SET {$assignments} WHERE id = ? AND auth_version = ? AND password_hash = ?",
+            [...array_values($values), $userId, $current['auth_version'], $current['password_hash']],
+        );
+        if (!$updated->rowCount()) {
+            sendError('A senha foi alterada em outra sessão. Entre novamente.', 409);
+        }
+    } else {
+        executeQuery("UPDATE users SET {$assignments} WHERE id = ?", [...array_values($values), $userId]);
+    }
     auditLog('update', 'user', $userId, $newPassword !== '' ? 'Perfil e senha atualizados' : 'Perfil atualizado');
     sendJson(['ok' => true]);
 }

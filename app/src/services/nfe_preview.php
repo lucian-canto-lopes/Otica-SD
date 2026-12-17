@@ -53,15 +53,15 @@ function nfePreviewAddress(DOMElement $parent, array $address): void
     ]);
 }
 
-/** Prévia sem assinatura para o cenário fechado: venda interna, consumidor final, CRT 1 e CSOSN 102. */
-function nfePreviewXml(array $snapshot, int $series, int $number, ?string $numericCode = null): array
+/** Monta o XML sem assinatura do cenário piloto. Sem dados de homologação, gera a prévia local. */
+function nfeBuildXml(array $snapshot, int $series, int $number, ?string $numericCode = null, ?array $homologation = null): array
 {
     $numericCode ??= str_pad((string) random_int(0, 99999999), 8, '0', STR_PAD_LEFT);
     $issuer = $snapshot['issuer'];
     $recipient = $snapshot['recipient'];
     $key = nfeTestKey($issuer, $series, $number, $snapshot['issued_at'], $numericCode);
     $dom = new DOMDocument('1.0', 'UTF-8');
-    $dom->formatOutput = true;
+    $dom->formatOutput = $homologation === null;
     $root = $dom->createElementNS(NFE_PREVIEW_NS, 'NFe');
     $dom->appendChild($root);
     $info = nfeGroup($root, 'infNFe');
@@ -71,7 +71,7 @@ function nfePreviewXml(array $snapshot, int $series, int $number, ?string $numer
     $ide = nfeGroup($info, 'ide');
     nfeFields($ide, [
         'cUF' => substr((string) $issuer['fiscal_city_code'], 0, 2),
-        'cNF' => $numericCode, 'natOp' => 'Venda de mercadoria - teste',
+        'cNF' => $numericCode, 'natOp' => $homologation['operation'] ?? 'Venda de mercadoria - teste',
         'mod' => '55', 'serie' => $series, 'nNF' => $number,
         'dhEmi' => $snapshot['issued_at'], 'tpNF' => '1', 'idDest' => '1',
         'cMunFG' => $issuer['fiscal_city_code'], 'tpImp' => '1', 'tpEmis' => '1',
@@ -92,7 +92,7 @@ function nfePreviewXml(array $snapshot, int $series, int $number, ?string $numer
     } else {
         nfeNode($dest, 'CPF', onlyDigits((string) $recipient['document']));
     }
-    nfeNode($dest, 'xNome', $recipient['name']);
+    nfeNode($dest, 'xNome', $homologation === null ? $recipient['name'] : 'NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL');
     nfePreviewAddress(nfeGroup($dest, 'enderDest'), $recipient);
     nfeNode($dest, 'indIEDest', $recipient['fiscal_ie_indicator']);
     if ($recipient['fiscal_ie_indicator'] === '1') nfeNode($dest, 'IE', $recipient['fiscal_ie']);
@@ -106,11 +106,11 @@ function nfePreviewXml(array $snapshot, int $series, int $number, ?string $numer
         $prod = nfeGroup($det, 'prod');
         nfeFields($prod, [
             'cProd' => ($item['sku'] ?? '') ?: 'ITEM-' . $item['number'],
-            'cEAN' => 'SEM GTIN', 'xProd' => $item['description'],
+            'cEAN' => $homologation['gtin'] ?? 'SEM GTIN', 'xProd' => $item['description'],
             'NCM' => $item['fiscal_ncm'], 'CFOP' => $item['fiscal_cfop'],
             'uCom' => $item['unit'], 'qCom' => $item['quantity'],
             'vUnCom' => $item['unit_price'], 'vProd' => $item['gross'],
-            'cEANTrib' => 'SEM GTIN', 'uTrib' => $item['unit'],
+            'cEANTrib' => $homologation['gtin'] ?? 'SEM GTIN', 'uTrib' => $item['unit'],
             'qTrib' => $item['quantity'], 'vUnTrib' => $item['unit_price'],
         ]);
         $saleShare = $itemIndex === $lastItemIndex || $subtotalCents === 0
@@ -120,13 +120,19 @@ function nfePreviewXml(array $snapshot, int $series, int $number, ?string $numer
         $lineDiscount = (int) round((float) $item['discount'] * 100) + $saleShare;
         if ($lineDiscount > 0) nfeNode($prod, 'vDesc', number_format($lineDiscount / 100, 2, '.', ''));
         nfeNode($prod, 'indTot', '1');
+        if (!empty($homologation['rtc'])) {
+            nfeNode($prod, 'cAtivSN', '01');
+        }
         $tax = nfeGroup($det, 'imposto');
         $icms = nfeGroup(nfeGroup($tax, 'ICMS'), 'ICMSSN102');
         nfeFields($icms, ['orig' => $item['fiscal_origin'], 'CSOSN' => '102']);
         $pis = nfeGroup(nfeGroup($tax, 'PIS'), 'PISNT');
-        nfeNode($pis, 'CST', '07');
+        nfeNode($pis, 'CST', $homologation['pis'] ?? '07');
         $cofins = nfeGroup(nfeGroup($tax, 'COFINS'), 'COFINSNT');
-        nfeNode($cofins, 'CST', '07');
+        nfeNode($cofins, 'CST', $homologation['cofins'] ?? '07');
+        if (!empty($homologation['rtc'])) {
+            nfeHomologationRtcItem($tax, $det, $homologation['rtc'], $snapshot['total']);
+        }
     }
 
     $total = nfeGroup(nfeGroup($info, 'total'), 'ICMSTot');
@@ -140,10 +146,19 @@ function nfePreviewXml(array $snapshot, int $series, int $number, ?string $numer
         'vPIS' => '0.00', 'vCOFINS' => '0.00', 'vOutro' => '0.00',
         'vNF' => $snapshot['total'],
     ]);
+    if (!empty($homologation['rtc'])) {
+        nfeHomologationRtcTotal($total->parentNode, $homologation['rtc'], $snapshot['total']);
+    }
     nfeNode(nfeGroup($info, 'transp'), 'modFrete', '9');
-    $payment = nfeGroup(nfeGroup($info, 'pag'), 'detPag');
-    nfeFields($payment, ['tPag' => '99', 'xPag' => 'Pagamento de teste', 'vPag' => $snapshot['total']]);
-    nfeNode(nfeGroup($info, 'infAdic'), 'infCpl', 'PREVIA LOCAL SEM ASSINATURA E SEM VALOR FISCAL. NAO TRANSMITIR A SEFAZ. TRIBUTOS E PAGAMENTO SAO FICTICIOS.');
+    $payments = nfeGroup($info, 'pag');
+    if ($homologation === null) {
+        nfeFields(nfeGroup($payments, 'detPag'), ['tPag' => '99', 'xPag' => 'Pagamento de teste', 'vPag' => $snapshot['total']]);
+        nfeNode(nfeGroup($info, 'infAdic'), 'infCpl', 'PREVIA LOCAL SEM ASSINATURA E SEM VALOR FISCAL. NAO TRANSMITIR A SEFAZ. TRIBUTOS E PAGAMENTO SAO FICTICIOS.');
+    } else {
+        foreach ($homologation['payments'] as $payment) {
+            nfeFields(nfeGroup($payments, 'detPag'), $payment);
+        }
+    }
 
     return ['xml' => $dom->saveXML(), 'key' => $key];
 }

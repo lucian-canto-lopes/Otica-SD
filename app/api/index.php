@@ -54,6 +54,7 @@ const ROUTES = [
     'reports' => ['handleReports', true],
     'saved_reports' => ['handleSavedReports', true],
     'imports' => ['handleImports', true],
+    'exports' => ['handleExports', true],
     'api_keys' => ['handleApiKeys', true],
     'webhooks' => ['handleWebhooks', true],
     'audit' => ['handleAudit', true],
@@ -86,6 +87,12 @@ try {
     $input = readJsonInput($method);
     if ($action === 'login' && $method === 'POST') {
         login($input);
+    }
+    if ($action === 'forgot_password') {
+        handleForgotPassword($method, $input);
+    }
+    if ($action === 'reset_password') {
+        handleResetPassword($method, $input);
     }
 
     loadContext();

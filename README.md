@@ -32,6 +32,7 @@ Sistema multiótica: cada ótica tem seu ambiente isolado (clientes, vendas, est
 - **Não compras / desistências** de clientes e não clientes, com motivos configuráveis e relatório gerencial.
 - **Relatórios flexíveis** sobre clientes, vendas, itens, orçamentos, OS, atendimentos, não compras, produtos e recebimentos: filtros cruzados (inclusive filtros de cliente em qualquer relatório), colunas, agrupamento, exportação CSV, relatórios salvos e **criação de campanha a partir do relatório**.
 - **Importação** de planilhas (Excel/CSV) de clientes, produtos, fornecedores, vendas, itens de venda e receitas, com mapeamento de colunas e reimportação sem duplicar.
+- **Exportação** direta de clientes, produtos, fornecedores, vendas, itens, parcelas, receitas e ordens de serviço em CSV. O proprietário ou gerente pode filtrar por período; os arquivos incluem registros cancelados ou inativos e somente dados da ótica selecionada. Esta exportação é para planilhas, não substitui o backup do banco e dos anexos.
 - **Integrações:** chaves de API (somente leitura ou leitura/escrita) e webhooks de saída assinados por evento.
 - **Auditoria** de todas as operações (quem, quando, o quê, IP), inclusive tentativas de acesso.
 
@@ -78,7 +79,7 @@ A API expõe `GET /api/index.php?action=fiscal_check&sale_id=ID` para consultar 
 
 ### Preparação para homologação real
 
-O detalhe da venda mostra separadamente os pré-requisitos para uma futura validação na SEFAZ. A rota `GET /api/index.php?action=fiscal_homologation&sale_id=ID` é **somente leitura** e não assina nem transmite documentos. Ela verifica a configuração privada de um certificado A1, o vínculo com a ótica e os dados básicos, e aponta o que falta implementar. Consulte [docs/homologacao.md](docs/homologacao.md) para configurar um certificado quando houver um emitente habilitado e para ver as etapas que ainda bloqueiam o envio real.
+O cartão **Homologação da NF-e na SEFAZ**, no detalhe da venda, reúne a conferência, o envio de teste, a consulta da chave e o XML com protocolo. O envio inicia desabilitado. Consulte [docs/homologacao.md](docs/homologacao.md) para configurar o A1, habilitar a ótica piloto e testar em homologação.
 
 ## Desenvolvimento da interface
 
@@ -90,6 +91,12 @@ npm run build   # gera app/public
 ```
 
 O build é versionado em `app/public` para que a instalação não precise de Node.
+
+## Recuperação de senha
+
+O link **Esqueci minha senha** envia um e-mail de recuperação por PHPMailer e Brevo SMTP.
+O envio é processado pelo worker. O link expira em 30 minutos e, após a redefinição, todas as sessões da conta são encerradas.
+Configure as credenciais SMTP, o remetente verificado e a URL HTTPS do Ocular conforme o [guia de recuperação de senha](docs/password-recovery.md).
 
 ## Integração com WhatsApp
 

@@ -5,6 +5,19 @@ x-api-env: &api-env
   DB_PASS: ${DB_PASSWORD:-ocular_demo_123}
   # Endereço público da API (usado para montar as URLs de webhook do WhatsApp/Meta).
   PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080/api}
+  # Recuperação de senha. MAIL_PASSWORD deve ser uma chave SMTP da Brevo.
+  PASSWORD_RESET_ENABLED: ${PASSWORD_RESET_ENABLED:-0}
+  PASSWORD_RESET_BASE_URL: ${PASSWORD_RESET_BASE_URL:-}
+  PASSWORD_RESET_KEY: ${PASSWORD_RESET_KEY:-}
+  PASSWORD_RESET_TRUST_PROXY: "1"
+  MAIL_HOST: ${MAIL_HOST:-smtp-relay.brevo.com}
+  MAIL_PORT: ${MAIL_PORT:-587}
+  MAIL_ENCRYPTION: ${MAIL_ENCRYPTION:-tls}
+  MAIL_USERNAME: ${MAIL_USERNAME:-}
+  MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+  MAIL_FROM_EMAIL: ${MAIL_FROM_EMAIL:-}
+  MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Ocular}
+  MAIL_LOCAL_TEST: ${MAIL_LOCAL_TEST:-0}
   ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@ocular.local}
   ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
   TZ: America/Sao_Paulo
@@ -12,10 +25,15 @@ x-api-env: &api-env
   EVOLUTION_URL: http://evolution:8080
   EVOLUTION_API_KEY: ${EVOLUTION_API_KEY:-troque-esta-chave-evolution}
   EVOLUTION_WEBHOOK_BASE: http://api
-  # Homologação NF-e: apenas leitura de pré-requisitos. Arquivos devem ser montados em /run/secrets.
+  # NF-e em homologação. Ative somente após confirmar a habilitação do emitente.
+  NFE_HOMOLOGATION_ENABLED: ${NFE_HOMOLOGATION_ENABLED:-0}
   NFE_HOMOLOGATION_COMPANY_ID: ${NFE_HOMOLOGATION_COMPANY_ID:-}
   NFE_HOMOLOGATION_PFX_PATH: ${NFE_HOMOLOGATION_PFX_PATH:-}
   NFE_HOMOLOGATION_PASSWORD_FILE: ${NFE_HOMOLOGATION_PASSWORD_FILE:-}
+  NFE_HOMOLOGATION_ICP_ROOTS_FILE: ${NFE_HOMOLOGATION_ICP_ROOTS_FILE:-}
+  NFE_HOMOLOGATION_SERIES: ${NFE_HOMOLOGATION_SERIES:-}
+  NFE_HOMOLOGATION_FIRST_NUMBER: ${NFE_HOMOLOGATION_FIRST_NUMBER:-}
+  NFE_HOMOLOGATION_XSD_PATH: ${NFE_HOMOLOGATION_XSD_PATH:-}
 
 services:
   frontend:
@@ -38,7 +56,7 @@ services:
   worker:
     build: ./app
     command: ["sh", "-c", "sleep 15 && php /var/www/worker.php"]
-    restart: unless-stopped
+    restart: "no"
     environment:
       <<: *api-env
       WORKER_INTERVAL: 15

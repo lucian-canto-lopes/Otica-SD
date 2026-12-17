@@ -1,7 +1,10 @@
 # Exemplo opcional. Copie para compose.homologacao.yaml somente quando tiver
-# certificado A1 e senha; ambos os arquivos ficam em secrets/ (ignorado pelo Git).
+# o certificado A1, a senha e o PEM das raízes ICP-Brasil verificadas.
 services:
   api:
     volumes:
       - ./secrets/nfe-a1.pfx:/run/secrets/nfe-a1.pfx:ro
       - ./secrets/nfe-a1-password:/run/secrets/nfe-a1-password:ro
+      - ./secrets/icp-brasil-roots.pem:/run/secrets/icp-brasil-roots.pem:ro
+      # Para atualizar o XSD da homologação, monte o pacote completo:
+      # - ./secrets/nfe-schema:/run/secrets/nfe-schema:ro

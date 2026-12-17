@@ -4,6 +4,7 @@ import { ArrowLeft, CheckCircle2, Download, Edit3, FileText, Glasses, Printer, X
 import { api, apiUrl, pdfUrl } from '../../lib/api.js';
 import { invalidate, useApi } from '../../lib/hooks.js';
 import { useSession } from '../../lib/session.jsx';
+import FiscalHomologation from './FiscalHomologation.jsx';
 import { cpf, date, dateTime, money, phone } from '../../lib/format.js';
 import { ORDER_STATUS, PAYMENT_METHODS, SALE_STATUS } from '../../lib/constants.js';
 import { AttachmentsPanel, PrescriptionFields } from '../../components/business.jsx';
@@ -19,11 +20,6 @@ export default function SaleDetail() {
   const [reason, setReason] = useState('');
   const [fiscalBusy, setFiscalBusy] = useState(false);
   const { data: fiscalData, error: fiscalError, loading: fiscalLoading, reload: reloadFiscal } = useApi('fiscal', { sale_id: id }, { keepPrevious: false });
-  const { data: homologation, error: homologationError, loading: homologationLoading, reload: reloadHomologation } = useApi(
-    can('manage') ? 'fiscal_homologation' : null,
-    { sale_id: id },
-    { enabled: can('manage'), keepPrevious: false },
-  );
   const fiscalDoc = Number(fiscalData?.sale_id) === Number(id) ? fiscalData : null;
   const shouldCheckFiscal = Boolean(sale) && sale.status !== 'cancelled' && fiscalDoc?.status !== 'simulated';
   const { data: fiscalCheck, error: checkError, loading: checkLoading, reload: reloadFiscalCheck } = useApi(
@@ -173,29 +169,7 @@ export default function SaleDetail() {
           )}
         </div>
       </Card>
-      {can('manage') && <Card title="Preparação para homologação na SEFAZ">
-        <div className="stack sm">
-          <p className="muted">Esta conferência prepara a integração real. O Ocular ainda não assina nem envia esta venda à SEFAZ.</p>
-          {homologationLoading ? <Loading inline /> : homologationError ? (
-            <div className="row wrap" role="alert">
-              <span className="error-text">Não foi possível consultar os pré-requisitos: {homologationError.message}</span>
-              <Button size="sm" onClick={reloadHomologation}>Tentar novamente</Button>
-            </div>
-          ) : homologation && <>
-            <div className="row wrap">
-              <Badge tone="warning">Aguardando pré-requisitos</Badge>
-              {homologation.authority && <span className="subtle">Autorizadora prevista: {homologation.authority}</span>}
-              <span className="subtle">Certificado A1: {homologation.certificate.configured ? 'carregado' : 'não configurado'}</span>
-            </div>
-            <ul className="stack sm">
-              {homologation.issues.map((issue) => <li key={issue.code}>
-                {issue.message}
-                {issue.href && <> · <a href={'#' + issue.href}>Ver dados</a></>}
-              </li>)}
-            </ul>
-          </>}
-        </div>
-      </Card>}
+      {can('manage') && <FiscalHomologation key={id} saleId={id} />}
       <div className="grid cols-3">
         <div className="span-2 stack">
           <Card title="Itens" bodyClass={null}>

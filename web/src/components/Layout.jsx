@@ -3,7 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   BarChart3, Bell, Boxes, Building2, ClipboardList, CreditCard, FileSpreadsheet, FileText, Glasses, Inbox, LayoutDashboard,
   ListChecks, LogOut, Megaphone, Menu, Moon, Package, PieChart, Receipt, Search, Settings, ShieldCheck, ShoppingBag, Sun,
-  Truck, Upload, UserCircle, Users, Workflow, XCircle,
+  Truck, Upload, Download, UserCircle, Users, Workflow, XCircle,
 } from 'lucide-react';
 import { useSession } from '../lib/session.jsx';
 import { api } from '../lib/api.js';
@@ -58,6 +58,7 @@ function navGroups(can, counts) {
       title: 'Gestão',
       items: [
         can('manage') && { to: '/importacao', label: 'Importação', icon: Upload },
+        can('manage') && { to: '/exportacao', label: 'Exportação', icon: Download },
         can('manage') && { to: '/auditoria', label: 'Auditoria', icon: ClipboardList },
         { to: '/configuracoes', label: 'Configurações', icon: Settings },
       ].filter(Boolean),

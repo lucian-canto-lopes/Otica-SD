@@ -225,7 +225,7 @@ function requireNoActiveFiscalSimulation(int $companyId, int $saleId, string $op
  * Pré-validação limitada à simulação: presença, formato e contas.
  * Não verifica cadastro de códigos oficiais nem enquadramento tributário.
  */
-function fiscalCheck(int $companyId, int $saleId): array
+function fiscalCheck(int $companyId, int $saleId, bool $checkPreviewSchema = true): array
 {
     $sale = saleDetail($saleId, $companyId);
     $company = fetchOne('SELECT * FROM companies WHERE id = ?', [$companyId]);
@@ -360,9 +360,9 @@ function fiscalCheck(int $companyId, int $saleId): array
     if ($grossCents - $itemDiscountCents !== $subtotalCents || $subtotalCents - $saleDiscountCents !== $totalCents) {
         $add('sale', 'sale.total', 'Os descontos e totais da venda não conferem com os itens.', $saleHref);
     }
-    if (!$issues) {
+    if (!$issues && $checkPreviewSchema) {
         $snapshot = fiscalSnapshot($sale, $company);
-        $preview = nfePreviewXml($snapshot, 1, 1, '12345678');
+        $preview = nfeBuildXml($snapshot, 1, 1, '12345678');
         foreach (array_slice(nfePreviewSchemaErrors($preview['xml']), 0, 20) as $error) {
             $add('schema', 'schema.xml', 'XSD: ' . $error, $saleHref);
         }
@@ -378,12 +378,51 @@ function handleFiscalCheck(string $method, array $input): never
 
 function handleFiscalHomologation(string $method, array $input): never
 {
-    if ($method !== 'GET') sendError('Método não permitido.', 405);
     requirePermission('manage');
+    if (!in_array($method, ['GET', 'POST'], true)) {
+        sendError('Método não permitido.', 405);
+    }
     $companyId = Context::companyId();
+    $saleId = validatedInteger($method === 'GET' ? query('sale_id') : ($input['sale_id'] ?? null));
+    $sale = saleDetail($saleId, $companyId);
+    if ($method === 'GET' && query('download') !== null) {
+        $kind = query('download');
+        if (!in_array($kind, ['signed', 'authorized'], true)) {
+            sendError('Arquivo indisponível.', 404);
+        }
+        $column = $kind === 'signed' ? 'signed_xml' : 'authorized_xml';
+        $document = fetchOne(
+            "SELECT access_key, {$column} AS xml FROM nfe_homologation_documents WHERE id = ? AND company_id = ? AND sale_id = ?",
+            [validatedInteger(query('document_id')), $companyId, $saleId],
+        );
+        if (empty($document['xml'])) {
+            sendError('Arquivo indisponível.', 404);
+        }
+        header('Content-Type: application/xml; charset=utf-8');
+        header('Content-Disposition: attachment; filename="nfe-homologacao-' . $document['access_key'] . '-' . $kind . '.xml"');
+        echo $document['xml'];
+        exit();
+    }
     $company = fetchOne('SELECT * FROM companies WHERE id = ?', [$companyId]);
-    $sale = query('sale_id') !== null ? saleDetail(validatedInteger(query('sale_id')), $companyId) : null;
-    sendJson(nfeHomologationReadiness($company, $sale));
+    $config = nfeHomologationConfiguration($company);
+    $public = $config['public'];
+    $configurationIssues = $public['issues'];
+    $issues = [...$configurationIssues, ...nfeHomologationSaleIssues($company, $sale)];
+    if ($method === 'GET') {
+        sendJson([
+            ...$public, 'issues' => $issues, 'ready' => !$issues, 'can_reconcile' => !$configurationIssues,
+            'documents' => nfeHomologationDocuments($companyId, $saleId),
+        ]);
+    }
+    $action = $input['action'] ?? '';
+    if (!in_array($action, ['authorize', 'consult', 'resend'], true)) {
+        sendError('Informe uma ação de homologação válida.');
+    }
+    $blocking = $action === 'authorize' ? $issues : $configurationIssues;
+    if ($blocking) {
+        sendError('Resolva os pré-requisitos da homologação.', 422, ['issues' => $blocking, 'code' => 'nfe_homologation_not_ready']);
+    }
+    sendJson(['document' => nfeRunHomologation($companyId, $saleId, $config, $input)]);
 }
 
 function handleFiscal(string $method, array $input): never
@@ -442,7 +481,7 @@ function handleFiscal(string $method, array $input): never
             executeQuery('INSERT IGNORE INTO fiscal_sequences (company_id, model, series, next_number) VALUES (?, ?, ?, 1)', [$companyId, '55', $series]);
             $number = (int) fetchValue('SELECT next_number FROM fiscal_sequences WHERE company_id = ? AND model = ? AND series = ? FOR UPDATE', [$companyId, '55', $series]);
             executeQuery('UPDATE fiscal_sequences SET next_number = ? WHERE company_id = ? AND model = ? AND series = ?', [$number + 1, $companyId, '55', $series]);
-            $preview = nfePreviewXml($snapshot, $series, $number);
+            $preview = nfeBuildXml($snapshot, $series, $number);
             $schemaErrors = nfePreviewSchemaErrors($preview['xml']);
             if ($schemaErrors) {
                 sendError('A prévia XML não passou na validação estrutural.', 422, [

@@ -21,6 +21,19 @@ function appConfig(string $key): string
             'EVOLUTION_API_KEY' => '',
             // Endereço da API do Ocular visto pelo servidor Evolution (para os webhooks); vazio = PUBLIC_URL.
             'EVOLUTION_WEBHOOK_BASE' => '',
+            // Recuperação de senha: os segredos são compartilhados pela API e pelo worker.
+            'PASSWORD_RESET_ENABLED' => '0',
+            'PASSWORD_RESET_BASE_URL' => '',
+            'PASSWORD_RESET_KEY' => '',
+            'PASSWORD_RESET_TRUST_PROXY' => '0',
+            'MAIL_HOST' => 'smtp-relay.brevo.com',
+            'MAIL_PORT' => '587',
+            'MAIL_ENCRYPTION' => 'tls',
+            'MAIL_USERNAME' => '',
+            'MAIL_PASSWORD' => '',
+            'MAIL_FROM_EMAIL' => '',
+            'MAIL_FROM_NAME' => 'Ocular',
+            'MAIL_LOCAL_TEST' => '0',
         ];
         $localFile = __DIR__ . '/local.php';
         if (is_file($localFile)) {

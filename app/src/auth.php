@@ -99,7 +99,10 @@ function login(array $input): never
         sendError('E-mail ou senha incorretos.', 401);
     }
     session_regenerate_id(true);
-    $_SESSION = ['uid' => (int) $user['id'], 'csrf' => bin2hex(random_bytes(24)), 'login_key' => bin2hex(random_bytes(32))];
+    $_SESSION = [
+        'uid' => (int) $user['id'], 'auth_version' => (int) $user['auth_version'],
+        'csrf' => bin2hex(random_bytes(24)), 'login_key' => bin2hex(random_bytes(32)),
+    ];
     executeQuery('UPDATE users SET last_login_at = NOW() WHERE id = ?', [$user['id']]);
 
     $companies = userCompanies((int) $user['id']);
@@ -136,17 +139,28 @@ function loadContext(): void
     }
     $userId = (int) ($_SESSION['uid'] ?? 0);
     $user = $userId
-        ? fetchOne('SELECT id, name, email, phone, is_superadmin, active FROM users WHERE id = ?', [$userId])
+        ? fetchOne('SELECT id, name, email, phone, is_superadmin, active, auth_version FROM users WHERE id = ?', [$userId])
         : null;
     if (!$user || !$user['active']) {
         sendError('Entre para continuar.', 401, ['code' => 'unauthenticated']);
     }
+    checkSessionAuthVersion((int) $user['auth_version']);
     $user['is_superadmin'] = (bool) $user['is_superadmin'];
     Context::$user = $user;
 
     $companyId = (int) ($_SESSION['company_id'] ?? 0);
     if ($companyId) {
         selectCompany($companyId, false);
+    }
+}
+
+function checkSessionAuthVersion(int $currentVersion): void
+{
+    // Sessões anteriores à migração começam na versão 1.
+    if ((int) ($_SESSION['auth_version'] ?? 1) !== $currentVersion) {
+        $_SESSION = [];
+        session_regenerate_id(true);
+        sendError('Sua senha foi redefinida. Entre novamente.', 401, ['code' => 'session_revoked']);
     }
 }
 
@@ -220,6 +234,8 @@ function registerCurrentCompanySession(bool $strict = true): void
         if (!$membership) {
             sendError('Seu acesso a esta ótica foi removido.', 403);
         }
+        // Uma requisição iniciada antes da recuperação não deve recriar uma tela encerrada.
+        checkSessionAuthVersion((int) fetchValue('SELECT auth_version FROM users WHERE id = ? FOR UPDATE', [$userId]));
         $generation = (int) $membership['session_generation'];
         if (!isset($_SESSION['company_session_generations'][$companyId])) {
             $_SESSION['company_session_generations'][$companyId] = $generation;
@@ -314,6 +330,7 @@ function authenticateApiKey(): bool
 function sessionPayload(): array
 {
     $user = Context::$user;
+    unset($user['auth_version']);
     $companies = Context::isSuperadmin()
         ? fetchAllRows(
             "SELECT id, name, trade_name, status, logo_path, primary_color, 'owner' AS role FROM companies ORDER BY name",

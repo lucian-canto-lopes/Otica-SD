@@ -111,7 +111,12 @@ export async function downloadPost(action, body, filename) {
     body: JSON.stringify(body),
     credentials: 'same-origin',
   });
-  if (!response.ok) throw new ApiError('Não foi possível gerar o arquivo.', response.status);
+  if (!response.ok) {
+    const error = await response.json().catch(() => null);
+    if (response.status === 401) onUnauthorized();
+    if (response.status === 409 && error?.code === 'session_limit') onSessionLimit(error.error);
+    throw new ApiError(error?.error || 'Não foi possível gerar o arquivo.', response.status, error);
+  }
   const blob = await response.blob();
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
